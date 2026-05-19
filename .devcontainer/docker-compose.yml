@@ -1,0 +1,57 @@
+name: hands-on-haystack
+
+services:
+  workshop:
+    container_name: hands-on-haystack
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Workshop-Zugangsdaten (Ollama-URLs, Falkor-Einstellungen) kommen aus .devcontainer/.env.
+    env_file:
+      - .env
+    # Repo am Dev-Containers-Standardpfad einbinden.
+    volumes:
+      - ../:/workspaces/hands-on-haystack:cached
+    # Container am Leben halten; VS Code verbindet sich und führt Befehle darin aus.
+    command: sleep infinity
+    networks:
+      - workshop
+    depends_on:
+      falkordb:
+        condition: service_healthy
+
+  falkordb:
+    container_name: hands-on-haystack-falkordb
+    # Gepinntes stabiles Tag; enthält redis-server + falkordb-Modul + Browser-UI auf :3000.
+    image: falkordb/falkordb:v4.18.4
+    # Der eingebettete Browser wird direkt von run.sh gestartet und umgeht den
+    # Standalone-Entrypoint, der ENCRYPTION_KEY automatisch generieren würde —
+    # daher muss der Schlüssel manuell gesetzt werden. Workshop-Platzhalter, kein echtes Geheimnis.
+    environment:
+      ENCRYPTION_KEY: "${FALKORDB_ENCRYPTION_KEY}"
+    networks:
+      - workshop
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  # Lokales Ollama auf CPU — nur starten wenn "ollama" in runServices (devcontainer.json) eingetragen ist.
+  # Modelle einmalig manuell ziehen — siehe .env.example.
+  ollama:
+    container_name: hands-on-haystack-ollama
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    networks:
+      - workshop
+
+networks:
+  workshop:
+    name: hands-on-haystack
+
+volumes:
+  # Modelle überleben Container-Neustarts — wird nur angelegt wenn ollama-Service aktiv ist.
+  ollama-models:
+    name: hands-on-haystack-ollama-models
